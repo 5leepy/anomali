@@ -1,36 +1,23 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ANOMALI v2
 
-## Getting Started
+Personal topic-focused news reader & clean Discover PWA.
 
-First, run the development server:
+## Konsep Utama
+- **Discover yang Kamu Kendalikan**: Gabungan topik pantauanmu tanpa iklan dan tanpa algoritma random.
+- **Topic Focus Mode**: Ketik topik apa saja (atau tap pill topik) — seluruh feed langsung fokus 100% ke topik tersebut dengan filter lensa (`Semua` · `ID` · `Global` · `Tech`) dan rentang waktu (`24j` · `7h` · `30h`).
+- **Adaptive Media Cards**: Artikel berfoto tampil lega (Hero 16:9 & thumbnail kanan), sedangkan artikel tanpa foto tampil sebagai *editorial card* penuh tanpa kotak kosong/abu-abu.
+- **Anti-Clickbait & Private**: Mute domain media tertentu, bookmark, riwayat baca, dan backup/restore JSON tanpa database berat.
 
+## Tech Stack
+- **Next.js (App Router) + TypeScript + Tailwind CSS**
+- **Multi-Source Live Engine** (`/api/news`): Bing News RSS + Google News RSS (ID & Global) + Hacker News Algolia API, dengan deduplikasi judul algoritmik (0 API key, 0 AI slop).
+- **PWA**: `manifest.ts`, SVG icon, dan service worker network-first.
+
+## Menjalankan Lokal
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Deploy ke Vercel
+Push repo ke GitHub lalu import di Vercel (tidak butuh environment variable wajib).
