@@ -468,61 +468,11 @@ export function AnomaliApp() {
       </header>
 
       {/* Main Editorial Stream */}
-      <main className="flex-1 mx-auto w-full max-w-[700px] px-4 pt-4 pb-16">
-        {/* Sub-header: Discover Status OR Topic Focus Controls */}
-        <div className="mb-4 flex flex-col gap-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              {view.type === "discover" ? (
-                <h1 className="font-display text-[18px] sm:text-[20px] font-bold tracking-[-0.02em] text-[var(--ink)]">
-                  Untukmu hari ini
-                </h1>
-              ) : (
-                <div className="flex items-center gap-2 min-w-0">
-                  <h1 className="font-display text-[18px] sm:text-[20px] font-bold tracking-[-0.02em] text-[var(--ink)] truncate">
-                    {currentFocusLabel}
-                  </h1>
-                  <button
-                    type="button"
-                    onClick={handleTogglePinCurrent}
-                    className={cn(
-                      "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-medium transition-colors shrink-0 cursor-pointer",
-                      isCurrentPinned
-                        ? "bg-[var(--accent-soft)] text-[var(--accent-soft-ink)]"
-                        : "bg-[var(--surface)] border border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]"
-                    )}
-                  >
-                    {isCurrentPinned ? (
-                      <>
-                        <PinOff className="w-3 h-3" />
-                        <span>Dipin</span>
-                      </>
-                    ) : (
-                      <>
-                        <Pin className="w-3 h-3" />
-                        <span>Pin</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => fetchFeed(view, lens, timeRange, prefs.pinnedTopics)}
-              disabled={loading}
-              aria-label="Muat ulang berita"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[12px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-subtle)] transition-colors disabled:opacity-50 cursor-pointer shrink-0"
-            >
-              <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
-              <span className="hidden sm:inline">Segarkan</span>
-            </button>
-          </div>
-
-          {/* Filter Row: Lens (only in Focus Mode) + Time Range */}
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            {view.type !== "discover" ? (
+      <main className="flex-1 mx-auto w-full max-w-[700px] px-4 pt-2.5 pb-16">
+        {/* Single Compact Control Row (Zero Filler) */}
+        <div className="mb-2.5 flex items-center justify-between gap-2 flex-wrap">
+          {view.type !== "discover" ? (
+            <div className="flex items-center gap-1.5 min-w-0">
               <div className="inline-flex items-center p-0.5 rounded-full bg-[var(--surface-subtle)] border border-[var(--border)]">
                 {LENS_OPTIONS.map((opt) => (
                   <button
@@ -530,7 +480,7 @@ export function AnomaliApp() {
                     type="button"
                     onClick={() => setLens(opt.id)}
                     className={cn(
-                      "px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer",
+                      "px-2.5 py-0.5 rounded-full text-[11.5px] font-medium transition-colors cursor-pointer",
                       lens === opt.id
                         ? "bg-[var(--surface)] text-[var(--ink)] shadow-xs"
                         : "text-[var(--ink-secondary)] hover:text-[var(--ink)]"
@@ -540,12 +490,37 @@ export function AnomaliApp() {
                   </button>
                 ))}
               </div>
-            ) : (
-              <p className="text-[12.5px] text-[var(--ink-muted)]">
-                Gabungan {prefs.pinnedTopics.length} topik pantauanmu · tanpa iklan
-              </p>
-            )}
 
+              {view.type === "search" && (
+                <button
+                  type="button"
+                  onClick={handleTogglePinCurrent}
+                  className={cn(
+                    "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-medium transition-colors shrink-0 cursor-pointer",
+                    isCurrentPinned
+                      ? "bg-[var(--accent-soft)] text-[var(--accent-soft-ink)]"
+                      : "bg-[var(--surface)] border border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]"
+                  )}
+                >
+                  {isCurrentPinned ? (
+                    <>
+                      <PinOff className="w-3 h-3" />
+                      <span>Dipin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pin className="w-3 h-3" />
+                      <span>Pin</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div />
+          )}
+
+          <div className="flex items-center gap-1.5 ml-auto">
             <div className="inline-flex items-center p-0.5 rounded-full bg-[var(--surface-subtle)] border border-[var(--border)]">
               {RANGE_OPTIONS.map((opt) => (
                 <button
@@ -553,7 +528,7 @@ export function AnomaliApp() {
                   type="button"
                   onClick={() => setTimeRange(opt.id)}
                   className={cn(
-                    "px-2.5 py-1 rounded-full text-[11.5px] font-mono-meta font-medium transition-colors cursor-pointer",
+                    "px-2.5 py-0.5 rounded-full text-[11px] font-mono-meta font-medium transition-colors cursor-pointer",
                     timeRange === opt.id
                       ? "bg-[var(--surface)] text-[var(--ink)] shadow-xs"
                       : "text-[var(--ink-secondary)] hover:text-[var(--ink)]"
@@ -563,6 +538,17 @@ export function AnomaliApp() {
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={() => fetchFeed(view, lens, timeRange, prefs.pinnedTopics)}
+              disabled={loading}
+              aria-label="Muat ulang berita"
+              title="Segarkan"
+              className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-subtle)] transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              <RefreshCw className={cn("w-3.5 h-3.5", loading && "animate-spin")} />
+            </button>
           </div>
         </div>
 

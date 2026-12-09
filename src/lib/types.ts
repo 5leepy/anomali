@@ -12,7 +12,7 @@ export interface NewsArticle {
   publishedAt: string; // ISO string
   imageUrl?: string;
   lens: Exclude<LensFilter, "all">;
-  provider: "bing" | "gnews" | "hn";
+  provider: "rss" | "bing" | "gnews" | "hn";
   topicLabel?: string;
 }
 

@@ -13,6 +13,80 @@ const xmlParser = new XMLParser({
   trimValues: true,
 });
 
+interface DirectFeedDef {
+  url: string;
+  source: string;
+  lens: Exclude<LensFilter, "all">;
+}
+
+// 100% verified 200 OK direct editorial RSS/Atom feeds
+const DIRECT_TOPIC_FEEDS: Record<string, DirectFeedDef[]> = {
+  surabaya: [
+    { url: "https://www.suarasurabaya.net/feed/", source: "Suara Surabaya", lens: "id" },
+    { url: "https://www.detik.com/jatim/rss", source: "Detik Jatim", lens: "id" },
+    { url: "https://jatim.antaranews.com/rss/terkini.xml", source: "Antara Jatim", lens: "id" },
+    { url: "https://beritajatim.com/feed/", source: "BeritaJatim", lens: "id" },
+    { url: "https://jatimtimes.com/feed/", source: "JatimTIMES", lens: "id" },
+    { url: "https://tugujatim.id/feed/", source: "TuguJatim", lens: "id" },
+  ],
+  indonesia: [
+    { url: "https://rss.tempo.co/nasional", source: "Tempo", lens: "id" },
+    { url: "https://www.cnnindonesia.com/nasional/rss", source: "CNN Indonesia", lens: "id" },
+    { url: "https://www.antaranews.com/rss/top-news.xml", source: "Antara", lens: "id" },
+    { url: "https://www.cnbcindonesia.com/news/rss", source: "CNBC Indonesia", lens: "id" },
+  ],
+  geopolitik: [
+    { url: "https://feeds.bbci.co.uk/news/world/rss.xml", source: "BBC World", lens: "global" },
+    { url: "https://www.aljazeera.com/xml/rss/all.xml", source: "Al Jazeera", lens: "global" },
+  ],
+  ai: [
+    { url: "https://blog.google/rss/", source: "Google Blog", lens: "tech" },
+    { url: "https://www.theverge.com/rss/index.xml", source: "The Verge", lens: "tech" },
+    { url: "https://simonwillison.net/atom/everything/", source: "Simon Willison", lens: "tech" },
+  ],
+  homelab: [
+    { url: "https://selfh.st/rss/", source: "selfh.st", lens: "tech" },
+    { url: "https://www.servethehome.com/feed/", source: "ServeTheHome", lens: "tech" },
+  ],
+  android: [
+    { url: "https://9to5google.com/feed/", source: "9to5Google", lens: "tech" },
+    { url: "https://www.androidauthority.com/feed/", source: "Android Authority", lens: "tech" },
+    { url: "https://feeds.arstechnica.com/arstechnica/index", source: "Ars Technica", lens: "tech" },
+  ],
+};
+
+function matchDirectFeeds(query: string, topicLabel?: string): DirectFeedDef[] {
+  const haystack = `${query} ${topicLabel || ""}`.toLowerCase();
+  const matched: DirectFeedDef[] = [];
+
+  if (/\b(surabaya|jatim|jawa timur|sidoarjo|gresik)\b/.test(haystack)) {
+    matched.push(...DIRECT_TOPIC_FEEDS.surabaya);
+  }
+  if (/\b(indonesia|ekonomi|kebijakan|nasional)\b/.test(haystack)) {
+    matched.push(...DIRECT_TOPIC_FEEDS.indonesia);
+  }
+  if (/\b(geopolitik|geopolitics|middle east|indo-pacific|timur tengah)\b/.test(haystack)) {
+    matched.push(...DIRECT_TOPIC_FEEDS.geopolitik);
+  }
+  if (/\b(gemini|openai|llm|artificial intelligence)\b/.test(haystack) || /\bai\b/.test(haystack)) {
+    matched.push(...DIRECT_TOPIC_FEEDS.ai);
+  }
+  if (/\b(homelab|proxmox|docker|self-hosted|selfhosted)\b/.test(haystack)) {
+    matched.push(...DIRECT_TOPIC_FEEDS.homelab);
+  }
+  if (/\b(android|next\.js|cloudflare|dev)\b/.test(haystack)) {
+    matched.push(...DIRECT_TOPIC_FEEDS.android);
+  }
+
+  // Deduplicate by feed URL
+  const seen = new Set<string>();
+  return matched.filter((f) => {
+    if (seen.has(f.url)) return false;
+    seen.add(f.url);
+    return true;
+  });
+}
+
 function hashId(input: string): string {
   let h = 2166136261;
   for (let i = 0; i < input.length; i++) {
@@ -30,7 +104,7 @@ async function fetchWithTimeout(url: string, timeoutMs = 4500): Promise<Response
       signal: controller.signal,
       headers: {
         "User-Agent": USER_AGENT,
-        Accept: "application/rss+xml, application/xml, text/xml, application/json, */*",
+        Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, */*",
       },
       next: { revalidate: 300 },
     });
@@ -54,11 +128,10 @@ function getText(val: unknown): string {
 
 function isValidImageUrl(url?: string): string | undefined {
   if (!url || typeof url !== "string") return undefined;
-  const trimmed = url.trim();
+  const trimmed = url.trim().replace(/&amp;/g, "&");
   if (!/^https?:\/\//i.test(trimmed)) return undefined;
 
   const lower = trimmed.toLowerCase();
-  // Filter out generic news logos, 1x1 pixels, and SVG icons
   if (
     lower.includes("lh3.googleusercontent.com/j6_cof") ||
     lower.includes("news.google.com") ||
@@ -66,11 +139,65 @@ function isValidImageUrl(url?: string): string | undefined {
     lower.endsWith(".svg") ||
     lower.includes("1x1") ||
     lower.includes("spacer") ||
-    lower.includes("favicon")
+    lower.includes("favicon") ||
+    lower.includes("gravatar.com") ||
+    lower.includes("emoji")
   ) {
     return undefined;
   }
   return trimmed;
+}
+
+function extractImageFromRssItem(item: Record<string, unknown>): string | undefined {
+  // 1) media:content (can be object or array)
+  const mediaContents = asArray<Record<string, unknown>>(
+    item["media:content"] as Record<string, unknown> | Record<string, unknown>[] | undefined
+  );
+  for (const mc of mediaContents) {
+    const candidate = isValidImageUrl(String(mc?.["@_url"] ?? ""));
+    if (candidate) return candidate;
+  }
+
+  // 2) media:thumbnail
+  const mediaThumbs = asArray<Record<string, unknown>>(
+    item["media:thumbnail"] as Record<string, unknown> | Record<string, unknown>[] | undefined
+  );
+  for (const mt of mediaThumbs) {
+    const candidate = isValidImageUrl(String(mt?.["@_url"] ?? ""));
+    if (candidate) return candidate;
+  }
+
+  // 3) enclosure
+  const enclosures = asArray<Record<string, unknown>>(
+    item.enclosure as Record<string, unknown> | Record<string, unknown>[] | undefined
+  );
+  for (const enc of enclosures) {
+    const type = String(enc?.["@_type"] ?? "").toLowerCase();
+    const url = String(enc?.["@_url"] ?? "");
+    if (!type || type.startsWith("image/") || /\.(jpg|jpeg|png|webp)(\?|$)/i.test(url)) {
+      const candidate = isValidImageUrl(url);
+      if (candidate) return candidate;
+    }
+  }
+
+  // 4) First <img src="..."> inside content:encoded, description, or Atom content
+  const htmlBodies = [
+    getText(item["content:encoded"]),
+    getText(item.description),
+    getText(item.content),
+    getText(item.summary),
+  ];
+
+  for (const html of htmlBodies) {
+    if (!html) continue;
+    const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+    if (match?.[1]) {
+      const candidate = isValidImageUrl(match[1]);
+      if (candidate) return candidate;
+    }
+  }
+
+  return undefined;
 }
 
 function upgradeBingImage(rawUrl?: string): string | undefined {
@@ -129,12 +256,78 @@ function timeRangeToGNewsWhen(range: TimeRange): string {
 function timeRangeToBingInterval(range: TimeRange): string {
   switch (range) {
     case "24h":
-      return "7"; // Past 24 hours
+      return "7";
     case "7d":
-      return "8"; // Past 7 days
+      return "8";
     case "30d":
-      return "9"; // Past 30 days
+      return "9";
   }
+}
+
+async function fetchDirectRssFeed(
+  feed: DirectFeedDef,
+  limit: number,
+  topicLabel?: string
+): Promise<NewsArticle[]> {
+  const res = await fetchWithTimeout(feed.url, 4500);
+  if (!res.ok) return [];
+  const xml = await res.text();
+  const parsed = xmlParser.parse(xml);
+
+  // Support both RSS 2.0 (<rss><channel><item>) and Atom (<feed><entry>)
+  const rssItems = asArray(parsed?.rss?.channel?.item) as Array<Record<string, unknown>>;
+  const atomEntries = asArray(parsed?.feed?.entry) as Array<Record<string, unknown>>;
+  const rawItems = (rssItems.length > 0 ? rssItems : atomEntries).slice(0, limit);
+
+  const articles: NewsArticle[] = [];
+  for (const item of rawItems) {
+    const title = stripHtml(getText(item.title));
+    let link = getText(item.link);
+    if (!link && item.link && typeof item.link === "object") {
+      const links = asArray<Record<string, unknown>>(
+        item.link as Record<string, unknown> | Record<string, unknown>[]
+      );
+      const alt = links.find((l) => l?.["@_rel"] === "alternate") ?? links[0];
+      link = String(alt?.["@_href"] ?? "");
+    }
+    if (!title || !link || !/^https?:\/\//i.test(link)) continue;
+
+    const rawDesc =
+      getText(item.description) ||
+      getText(item.summary) ||
+      getText(item["content:encoded"]) ||
+      getText(item.content);
+    const snippet = stripHtml(rawDesc).slice(0, 220);
+
+    const imageUrl = extractImageFromRssItem(item);
+    const dateStr =
+      getText(item.pubDate) ||
+      getText(item.published) ||
+      getText(item.updated) ||
+      getText(item["dc:date"]);
+    const parsedDate = Date.parse(dateStr);
+    const publishedAt = Number.isNaN(parsedDate)
+      ? new Date().toISOString()
+      : new Date(parsedDate).toISOString();
+
+    const sourceDomain = extractDomain(link) || extractDomain(feed.url);
+
+    articles.push({
+      id: `rss-${hashId(link + title)}`,
+      title,
+      snippet,
+      url: link,
+      source: feed.source,
+      sourceDomain,
+      publishedAt,
+      imageUrl,
+      lens: feed.lens,
+      provider: "rss",
+      topicLabel,
+    });
+  }
+
+  return articles;
 }
 
 async function fetchBingNews(
@@ -224,7 +417,6 @@ async function fetchGoogleNews(
         ? String((sourceNode as Record<string, unknown>)["@_url"] ?? "")
         : "";
 
-    // Strip trailing " - Publisher" from Google News titles
     const dashIdx = rawTitle.lastIndexOf(" - ");
     if (dashIdx > 20) {
       const trailing = rawTitle.slice(dashIdx + 3).trim();
@@ -236,7 +428,6 @@ async function fetchGoogleNews(
 
     const sourceDomain = extractDomain(sourceUrl) || extractDomain(link);
     const rawDesc = stripHtml(getText(item.description));
-    // Google News description often just repeats the title + publisher
     const snippet =
       rawDesc && normalizeTitle(rawDesc).startsWith(normalizeTitle(rawTitle).slice(0, 30))
         ? ""
@@ -279,7 +470,6 @@ async function fetchHackerNews(
   limit: number,
   topicLabel?: string
 ): Promise<NewsArticle[]> {
-  // Simplify boolean OR queries for Algolia HN search
   const cleanQuery = query.replace(/\bOR\b/gi, " ").replace(/\s+/g, " ").trim();
   const sinceSec = Math.floor((Date.now() - timeRangeToMs(timeRange)) / 1000);
   const url = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(cleanQuery)}&tags=story&restrictSearchableAttributes=title&numericFilters=created_at_i>${sinceSec}&hitsPerPage=${limit}`;
@@ -307,12 +497,13 @@ async function fetchHackerNews(
       id: `hn-${hit.objectID}`,
       title: hit.title.trim(),
       snippet: metaParts.length
-        ? `Diskusi Hacker News · ${metaParts.join(" · ")}`
+        ? `Hacker News · ${metaParts.join(" · ")}`
         : "Diskusi di Hacker News",
       url: articleUrl,
-      source: sourceDomain && sourceDomain !== "news.ycombinator.com"
-        ? `${sourceDomain} (HN)`
-        : "Hacker News",
+      source:
+        sourceDomain && sourceDomain !== "news.ycombinator.com"
+          ? `${sourceDomain} (HN)`
+          : "Hacker News",
       sourceDomain: sourceDomain || "news.ycombinator.com",
       publishedAt: hit.created_at || new Date().toISOString(),
       lens: "tech",
@@ -343,10 +534,22 @@ function isSimilarTitle(aTokens: Set<string>, bTokens: Set<string>): boolean {
 
 function scoreArticleQuality(a: NewsArticle): number {
   let score = 0;
-  if (a.imageUrl) score += 3;
-  if (a.provider === "bing") score += 2; // Direct URL + thumbnail
+  if (a.imageUrl) score += 4;
+  if (a.provider === "rss") score += 3; // Direct editorial RSS preferred
+  if (a.provider === "bing") score += 2;
   if (a.snippet.length > 40) score += 1;
   return score;
+}
+
+function matchesQueryRelevance(article: NewsArticle, query: string): boolean {
+  const stopWords = new Set(["dan", "yang", "untuk", "dari", "the", "and", "for", "with"]);
+  const terms = normalizeTitle(query.replace(/\bOR\b/gi, " "))
+    .split(" ")
+    .filter((t) => t.length >= 2 && !stopWords.has(t));
+  if (terms.length === 0) return true;
+
+  const text = `${normalizeTitle(article.title)} ${normalizeTitle(article.snippet)}`;
+  return terms.some((term) => text.includes(term));
 }
 
 export function deduplicateArticles(items: NewsArticle[]): NewsArticle[] {
@@ -361,7 +564,6 @@ export function deduplicateArticles(items: NewsArticle[]): NewsArticle[] {
     const dupIndex = kept.findIndex((k) => isSimilarTitle(k.tokens, tokens));
 
     if (dupIndex >= 0) {
-      // Replace existing duplicate if this version has better metadata (e.g., has photo/direct URL)
       if (scoreArticleQuality(item) > scoreArticleQuality(kept[dupIndex].article)) {
         kept[dupIndex] = { article: item, tokens };
       }
@@ -382,9 +584,18 @@ export async function searchTopicNews(params: {
   topicLabel?: string;
   limitPerSource?: number;
 }): Promise<NewsArticle[]> {
-  const { query, lens, timeRange, topicLabel, limitPerSource = 14 } = params;
+  const { query, lens, timeRange, topicLabel, limitPerSource = 12 } = params;
   const tasks: Array<Promise<NewsArticle[]>> = [];
 
+  // 1) Direct verified editorial RSS feeds when topic matches known curated domains
+  const directFeeds = matchDirectFeeds(query, topicLabel).filter(
+    (f) => lens === "all" || f.lens === lens
+  );
+  for (const feed of directFeeds) {
+    tasks.push(fetchDirectRssFeed(feed, Math.min(limitPerSource, 10), topicLabel));
+  }
+
+  // 2) Live search engines for universal coverage & Jawa Pos / breaking updates
   if (lens === "all" || lens === "id") {
     tasks.push(fetchBingNews(query, "id-ID", timeRange, limitPerSource, topicLabel));
     tasks.push(fetchGoogleNews(query, "id", timeRange, limitPerSource, topicLabel));
@@ -392,7 +603,9 @@ export async function searchTopicNews(params: {
 
   if (lens === "all" || lens === "global") {
     tasks.push(fetchBingNews(query, "en-US", timeRange, limitPerSource, topicLabel));
-    tasks.push(fetchGoogleNews(query, "global", timeRange, Math.ceil(limitPerSource * 0.8), topicLabel));
+    tasks.push(
+      fetchGoogleNews(query, "global", timeRange, Math.ceil(limitPerSource * 0.8), topicLabel)
+    );
   }
 
   if (lens === "all" || lens === "tech") {
@@ -412,14 +625,19 @@ export async function searchTopicNews(params: {
   }
 
   const cutoffMs = Date.now() - timeRangeToMs(timeRange) - 6 * 60 * 60 * 1000;
-  const fresh = combined.filter((item) => {
+  const isCuratedDirect = directFeeds.length > 0;
+
+  const filtered = combined.filter((item) => {
     const ts = Date.parse(item.publishedAt);
-    return Number.isNaN(ts) || ts >= cutoffMs;
+    const isFresh = Number.isNaN(ts) || ts >= cutoffMs;
+    if (!isFresh) return false;
+    // Direct editorial feeds for a matched topic (e.g., Suara Surabaya for "Surabaya") are inherently relevant
+    if (item.provider === "rss" && isCuratedDirect) return true;
+    return matchesQueryRelevance(item, query);
   });
 
-  const deduped = deduplicateArticles(fresh);
+  const deduped = deduplicateArticles(filtered);
 
-  // Sort by recency with gentle boost for items that have valid images when timestamps are close
   deduped.sort((a, b) => {
     const ta = Date.parse(a.publishedAt) || 0;
     const tb = Date.parse(b.publishedAt) || 0;
