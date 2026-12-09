@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bookmark,
+  Check,
+  ChevronDown,
   Compass,
   Monitor,
   Moon,
@@ -49,10 +51,10 @@ const LENS_OPTIONS: Array<{ id: LensFilter; label: string }> = [
   { id: "tech", label: "Tech" },
 ];
 
-const RANGE_OPTIONS: Array<{ id: TimeRange; label: string }> = [
-  { id: "24h", label: "24j" },
-  { id: "7d", label: "7h" },
-  { id: "30d", label: "30h" },
+const RANGE_OPTIONS: Array<{ id: TimeRange; label: string; fullLabel: string }> = [
+  { id: "24h", label: "24j", fullLabel: "24 jam terakhir" },
+  { id: "7d", label: "7h", fullLabel: "7 hari terakhir" },
+  { id: "30d", label: "30h", fullLabel: "30 hari terakhir" },
 ];
 
 function applyThemeToDocument(theme: ThemeMode) {
@@ -81,8 +83,10 @@ export function AnomaliApp() {
   const [menuArticle, setMenuArticle] = useState<NewsArticle | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
   const [manageTab, setManageTab] = useState<"bookmarks" | "topics" | "muted">("bookmarks");
+  const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const rangeMenuRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   // Hydrate prefs from localStorage
@@ -99,6 +103,25 @@ export function AnomaliApp() {
     savePrefs(prefs);
     applyThemeToDocument(prefs.theme);
   }, [prefs, hydrated]);
+
+  // Close range dropdown on outside click or Escape
+  useEffect(() => {
+    if (!rangeMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (rangeMenuRef.current && !rangeMenuRef.current.contains(e.target as Node)) {
+        setRangeMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setRangeMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [rangeMenuOpen]);
 
   // Keyboard shortcut `/` to focus search
   useEffect(() => {
@@ -214,12 +237,6 @@ export function AnomaliApp() {
     searchInputRef.current?.blur();
     setLens("all");
     setView({ type: "search", query: q });
-  };
-
-  const handleCycleRange = () => {
-    const order: TimeRange[] = ["24h", "7d", "30d"];
-    const nextRange = order[(order.indexOf(timeRange) + 1) % order.length];
-    setTimeRange(nextRange);
   };
 
   const handleCycleTheme = () => {
@@ -413,16 +430,50 @@ export function AnomaliApp() {
               ))}
             </div>
 
-            {/* Mobile: compact 1-tap cycle pill so search bar stays wide */}
-            <button
-              type="button"
-              onClick={handleCycleRange}
-              aria-label="Ganti rentang waktu"
-              title="Rentang waktu (tap untuk ganti 24j / 7h / 30h)"
-              className="sm:hidden h-8 px-2.5 rounded-full text-[11px] font-mono-meta font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-colors shrink-0 cursor-pointer"
-            >
-              {RANGE_OPTIONS.find((o) => o.id === timeRange)?.label}
-            </button>
+            {/* Mobile: dropdown selector so user picks explicitly without blind cycling */}
+            <div ref={rangeMenuRef} className="relative sm:hidden shrink-0">
+              <button
+                type="button"
+                onClick={() => setRangeMenuOpen((o) => !o)}
+                aria-haspopup="menu"
+                aria-expanded={rangeMenuOpen}
+                aria-label="Pilih rentang waktu"
+                className="h-8 pl-2.5 pr-2 rounded-full inline-flex items-center gap-1 text-[11px] font-mono-meta font-semibold bg-[var(--surface)] border border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+              >
+                <span>{RANGE_OPTIONS.find((o) => o.id === timeRange)?.label}</span>
+                <ChevronDown className={cn("w-3 h-3 transition-transform", rangeMenuOpen && "rotate-180")} />
+              </button>
+
+              {rangeMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-40 rounded-xl bg-[var(--surface)] border border-[var(--border-strong)] shadow-lg py-1 z-50"
+                >
+                  {RANGE_OPTIONS.map((opt) => {
+                    const active = timeRange === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        onClick={() => {
+                          setTimeRange(opt.id);
+                          setRangeMenuOpen(false);
+                        }}
+                        className={cn(
+                          "w-full px-3 py-2 text-left text-[12.5px] flex items-center justify-between gap-2 hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer",
+                          active ? "font-semibold text-[var(--ink)]" : "text-[var(--ink-secondary)]"
+                        )}
+                      >
+                        <span>{opt.fullLabel}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
