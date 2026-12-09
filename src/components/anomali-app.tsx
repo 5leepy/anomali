@@ -610,7 +610,7 @@ export function AnomaliApp() {
             </div>
           </div>
         ) : (
-          <div className="space-y-3.5">
+          <div className="space-y-2.5">
             {visibleArticles.map((article) => (
               <ArticleCard
                 key={article.id}
