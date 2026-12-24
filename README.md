@@ -1,5 +1,9 @@
 # ANOMALI v2
 
+**English** · [Bahasa Indonesia](./README.id.md)
+
+![ANOMALI v2 Preview](./docs/preview.png)
+
 A personal, topic-focused news reader & clean Discover PWA — zero ads, zero opaque feed algorithms, and zero required API keys.
 
 - **Live App:** [anomali-gray.vercel.app](https://anomali-gray.vercel.app)
